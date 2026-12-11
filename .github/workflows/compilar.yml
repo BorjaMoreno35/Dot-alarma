@@ -46,13 +46,14 @@ jobs:
           cat > app/build.gradle <<'DOT_EOF'
           plugins { id 'com.android.application' version '8.7.3' }
           android { namespace 'es.dot.alarmas'; compileSdk 35
-           defaultConfig { applicationId 'es.dot.alarmas'; minSdk 28; targetSdk 35; versionCode 2; versionName '0.2' }
+           defaultConfig { applicationId 'es.dot.alarmas'; minSdk 28; targetSdk 35; versionCode 3; versionName '0.3' }
            buildTypes { release { debuggable false; minifyEnabled false; signingConfig signingConfigs.debug } }
            compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
           DOT_EOF
           cat > app/src/main/AndroidManifest.xml <<'DOT_EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+          <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
           <uses-permission android:name="android.permission.READ_CALENDAR"/>
           <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
           <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
@@ -61,6 +62,7 @@ jobs:
           <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
           <application android:label="Dot Alarmas" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false">
           <activity android:name=".Main" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+          <activity android:name=".AlarmScreen" android:exported="false" android:showWhenLocked="true" android:turnScreenOn="true" android:excludeFromRecents="true" android:launchMode="singleTop" android:theme="@android:style/Theme.Material.NoActionBar"/>
           <receiver android:name=".Alarm" android:exported="false"/>
           <receiver android:name=".Boot" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/></intent-filter></receiver>
           <service android:name=".SyncJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
@@ -72,11 +74,11 @@ jobs:
           import android.Manifest; import android.app.*; import android.os.*; import android.content.*; import android.content.pm.PackageManager; import android.net.Uri; import android.provider.Settings; import android.widget.*;
           public class Main extends Activity {
            TextView status;
-           @Override public void onCreate(Bundle b){super.onCreate(b); LinearLayout l=new LinearLayout(this); l.setOrientation(1); l.setPadding(32,32,32,32); setContentView(l); TextView t=new TextView(this); t.setText("Dot Alarmas · versión de prueba"); t.setTextSize(26); l.addView(t); status=new TextView(this); l.addView(status); button(l,"1. Permitir calendario y notificaciones",()->{ if(Build.VERSION.SDK_INT>=33) requestPermissions(new String[]{Manifest.permission.READ_CALENDAR,Manifest.permission.POST_NOTIFICATIONS},1); else requestPermissions(new String[]{Manifest.permission.READ_CALENDAR},1); }); button(l,"2. Permitir alarmas exactas",()->{ if(Build.VERSION.SDK_INT>=31&&!Planner.allowed(this)) startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:"+getPackageName()))); else refresh(); }); button(l,"3. Sincronizar ahora",()->{Planner.job(this); refresh();}); button(l,"Probar alarma en 15 segundos",()->{if(!Planner.allowed(this)){status.setText("Autoriza alarmas exactas primero.");return;} if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){status.setText("Autoriza las notificaciones primero.");return;} Planner.schedule(this,"test","Prueba de Dot Alarmas",System.currentTimeMillis()+15000); status.setText("Prueba programada. Puedes bloquear la pantalla.");}); button(l,"Detener alarma activa",()->stopService(new Intent(this,Ring.class))); }
+           @Override public void onCreate(Bundle b){super.onCreate(b); LinearLayout l=new LinearLayout(this); l.setOrientation(1); l.setPadding(32,32,32,32); setContentView(l); TextView t=new TextView(this); t.setText("Dot Alarmas · 0.3"); t.setTextSize(26); l.addView(t); status=new TextView(this); l.addView(status); button(l,"1. Permitir calendario y notificaciones",()->{ if(Build.VERSION.SDK_INT>=33) requestPermissions(new String[]{Manifest.permission.READ_CALENDAR,Manifest.permission.POST_NOTIFICATIONS},1); else requestPermissions(new String[]{Manifest.permission.READ_CALENDAR},1); }); button(l,"2. Permitir alarmas exactas",()->{ if(Build.VERSION.SDK_INT>=31&&!Planner.allowed(this)) startActivity(new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:"+getPackageName()))); else refresh(); }); button(l,"3. Permitir pantalla completa",()->{if(Build.VERSION.SDK_INT>=34&&!getSystemService(NotificationManager.class).canUseFullScreenIntent()){try{startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:"+getPackageName())));}catch(ActivityNotFoundException e){status.setText("Busca alertas a pantalla completa en Ajustes.");}}else refresh();}); button(l,"4. Sincronizar ahora",()->{Planner.job(this); refresh();}); button(l,"Probar alarma en 15 segundos",()->{if(!Planner.allowed(this)){status.setText("Autoriza alarmas exactas primero.");return;} if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){status.setText("Autoriza las notificaciones primero.");return;} Planner.schedule(this,"test","Prueba de Dot Alarmas",System.currentTimeMillis()+15000); status.setText("Prueba programada. Puedes bloquear la pantalla.");}); button(l,"Detener alarma activa",()->stopService(new Intent(this,Ring.class))); }
            void button(LinearLayout l,String s,Runnable r){Button b=new Button(this);b.setText(s);b.setOnClickListener(v->r.run());l.addView(b);}
            @Override protected void onResume(){super.onResume(); if(status!=null){Planner.job(this);refresh();}}
            @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);refresh();}
-           void refresh(){ status.setText(Planner.sync(this)+"\nSolo eventos con título [ALARMA]. Sincronización periódica aproximada cada 15 minutos."); }
+           void refresh(){ status.setText(Planner.sync(this)+"\nSolo eventos con título [ALARMA]. Sincronización periódica aproximada cada 15 minutos.\n"+(Build.VERSION.SDK_INT<34||getSystemService(NotificationManager.class).canUseFullScreenIntent()?"Pantalla completa: permitida.":"Pantalla completa: falta permiso.")); }
           }
           DOT_EOF
           cat > app/src/main/java/es/dot/alarmas/Planner.java <<'DOT_EOF'
@@ -111,12 +113,78 @@ jobs:
           DOT_EOF
           cat > app/src/main/java/es/dot/alarmas/Ring.java <<'DOT_EOF'
           package es.dot.alarmas;
-          import android.app.*; import android.content.*; import android.media.*; import android.net.Uri; import android.os.*;
-          public class Ring extends Service { Ringtone tone; String title="Alarma",key="alarm";
+          import android.app.*; import android.content.*; import android.media.*; import android.net.Uri; import android.os.*; import java.util.*;
+          public class Ring extends Service {
+           static String activeToken=null, activeTitle="";
+           private static final String CHANNEL="ring_full_v3";
+           private final ArrayDeque<String[]> queue=new ArrayDeque<>();
+           Ringtone tone; String title="Alarma",key="alarm";
            public IBinder onBind(Intent i){return null;}
-           PendingIntent action(String a,int id){return PendingIntent.getService(this,id,new Intent(this,Ring.class).setAction(a),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
-           public int onStartCommand(Intent i,int flags,int id){if(i==null){stopSelf();return START_NOT_STICKY;}if("stop".equals(i.getAction())){stopSelf();return START_NOT_STICKY;}if("snooze".equals(i.getAction())){if(Planner.allowed(this))Planner.schedule(this,"snooze-"+key,title,System.currentTimeMillis()+300000);stopSelf();return START_NOT_STICKY;} title=i.getStringExtra("title");if(title==null||title.isEmpty())title="Alarma";key=i.getStringExtra("key"); NotificationManager nm=getSystemService(NotificationManager.class);NotificationChannel ch=new NotificationChannel("ring","Alarmas activas",NotificationManager.IMPORTANCE_HIGH);ch.setSound(null,null);nm.createNotificationChannel(ch);PendingIntent open=PendingIntent.getActivity(this,0,new Intent(this,Main.class),PendingIntent.FLAG_IMMUTABLE);Notification n=new Notification.Builder(this,"ring").setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(title).setContentText("Alarma activa · pulsa detener o posponer").setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE).setOngoing(true).setContentIntent(open).addAction(new Notification.Action.Builder(null,"Detener",action("stop",1)).build()).addAction(new Notification.Action.Builder(null,"Posponer 5 min",action("snooze",2)).build()).build();startForeground(101,n);if(tone==null){Uri uri=RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);if(uri==null)uri=RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);tone=RingtoneManager.getRingtone(this,uri);if(tone!=null){tone.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());tone.setLooping(true);tone.play();}}return START_NOT_STICKY;}
-           @Override public void onDestroy(){if(tone!=null)tone.stop();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
+           PendingIntent action(String a,int id){Intent i=new Intent(this,Ring.class).setAction(a).setData(Uri.parse("dot-alarm://action/"+activeToken+"/"+a)).putExtra("token",activeToken);return PendingIntent.getService(this,id,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);}
+           public int onStartCommand(Intent i,int flags,int id){
+            if(i==null){stopSelf();return START_NOT_STICKY;}
+            String a=i.getAction();
+            if("stop".equals(a)||"snooze".equals(a)){
+             if(activeToken==null||!activeToken.equals(i.getStringExtra("token")))return START_NOT_STICKY;
+             if("snooze".equals(a)){
+              if(!Planner.allowed(this)){android.widget.Toast.makeText(this,"Permiso de alarmas exactas necesario",android.widget.Toast.LENGTH_LONG).show();return START_NOT_STICKY;}
+              Planner.schedule(this,"snooze-"+UUID.randomUUID(),title,System.currentTimeMillis()+300000);
+             }
+             if(queue.isEmpty()){stopSelf();}else{String[] next=queue.removeFirst();begin(next[0],next[1]);}
+             return START_NOT_STICKY;
+            }
+            String incomingTitle=i.getStringExtra("title"), incomingKey=i.getStringExtra("key");
+            if(activeToken!=null){queue.addLast(new String[]{incomingTitle,incomingKey});return START_NOT_STICKY;}
+            begin(incomingTitle,incomingKey);return START_NOT_STICKY;
+           }
+           void begin(String t,String k){
+            title=t==null||t.isEmpty()?"Alarma":t;key=k;activeTitle=title;activeToken=UUID.randomUUID().toString();
+            NotificationManager nm=getSystemService(NotificationManager.class);
+            NotificationChannel ch=new NotificationChannel(CHANNEL,"Alarmas a pantalla completa",NotificationManager.IMPORTANCE_HIGH);
+            ch.setDescription("Avisos visuales y sonoros de Dot Alarmas");ch.setSound(null,null);nm.createNotificationChannel(ch);
+            Intent screen=new Intent(this,AlarmScreen.class).setData(Uri.parse("dot-alarm://screen/"+activeToken)).putExtra("token",activeToken).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent open=PendingIntent.getActivity(this,0,screen,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification publicVersion=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle("Recordatorio de Dot Alarmas").setContentText("Hay una alarma activa").build();
+            Notification n=new Notification.Builder(this,CHANNEL).setSmallIcon(android.R.drawable.ic_lock_idle_alarm).setContentTitle(title).setContentText("Alarma activa · pulsa para abrir").setCategory(Notification.CATEGORY_ALARM).setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicVersion).setOngoing(true).setContentIntent(open).setFullScreenIntent(open,true).addAction(new Notification.Action.Builder(null,"Detener",action("stop",1)).build()).addAction(new Notification.Action.Builder(null,"Posponer 5 min",action("snooze",2)).build()).build();
+            startForeground(101,n);
+            if(tone==null){Uri uri=RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM);if(uri==null)uri=RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);tone=RingtoneManager.getRingtone(this,uri);if(tone!=null){tone.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build());tone.setLooping(true);tone.play();}}
+           }
+           @Override public void onDestroy(){activeToken=null;activeTitle="";queue.clear();if(tone!=null)tone.stop();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
+          }
+          DOT_EOF
+          cat > app/src/main/java/es/dot/alarmas/AlarmScreen.java <<'DOT_EOF'
+          package es.dot.alarmas;
+          import android.app.*; import android.os.*; import android.content.*; import android.graphics.Color; import android.graphics.Typeface; import android.graphics.drawable.GradientDrawable; import android.view.*; import android.widget.*;
+          public class AlarmScreen extends Activity {
+           private final Handler handler=new Handler(Looper.getMainLooper());
+           private String shownToken;
+           private final int bg=Color.rgb(32,45,56), ink=Color.rgb(241,245,249), muted=Color.rgb(181,204,216), green=Color.rgb(164,197,183);
+           private final Runnable watch=new Runnable(){public void run(){if(Ring.activeToken==null){finish();return;}if(!Ring.activeToken.equals(shownToken))render();handler.postDelayed(this,350);}};
+           @Override public void onCreate(Bundle state){super.onCreate(state);setShowWhenLocked(true);setTurnScreenOn(true);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);if(Ring.activeToken==null){finish();return;}render();}
+           @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);if(Ring.activeToken!=null)render();}
+           @Override protected void onResume(){super.onResume();handler.removeCallbacks(watch);handler.post(watch);}
+           @Override protected void onPause(){handler.removeCallbacks(watch);super.onPause();}
+           int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
+           TextView text(String s,int size,int color,boolean bold){TextView v=new TextView(this);v.setText(s);v.setTextSize(size);v.setTextColor(color);v.setGravity(Gravity.CENTER);if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);return v;}
+           void add(LinearLayout l,View v,int top){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(top);l.addView(v,p);}
+           void space(LinearLayout l){l.addView(new View(this),new LinearLayout.LayoutParams(1,0,1));}
+           Button control(String label,boolean primary,String action){
+            Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(20);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);b.setTextColor(primary?Color.rgb(23,54,43):ink);b.setMinHeight(dp(64));b.setPadding(dp(12),dp(14),dp(12),dp(14));
+            GradientDrawable d=new GradientDrawable();d.setColor(primary?green:Color.TRANSPARENT);d.setCornerRadius(dp(18));if(!primary)d.setStroke(dp(1),muted);
+            b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF),d,null));
+            b.setOnClickListener(v->{String token=shownToken;if(token==null||!token.equals(Ring.activeToken))return;startService(new Intent(this,Ring.class).setAction(action).putExtra("token",token));});return b;
+           }
+           void render(){
+            shownToken=Ring.activeToken;
+            ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);scroll.setBackgroundColor(bg);scroll.setClipToPadding(false);
+            LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setGravity(Gravity.CENTER_HORIZONTAL);root.setPadding(dp(24),dp(48),dp(24),dp(36));scroll.addView(root,new ScrollView.LayoutParams(-1,-2));setContentView(scroll);
+            add(root,text("DOT ALARMAS",15,muted,true),0);space(root);
+            ImageView bell=new ImageView(this);bell.setImageResource(android.R.drawable.ic_lock_idle_alarm);bell.setColorFilter(muted);LinearLayout.LayoutParams icon=new LinearLayout.LayoutParams(dp(54),dp(54));icon.gravity=Gravity.CENTER;root.addView(bell,icon);
+            add(root,text("Recordatorio activo",17,muted,false),12);
+            TextClock clock=new TextClock(this);clock.setFormat12Hour("HH:mm");clock.setFormat24Hour("HH:mm");clock.setTextSize(64);clock.setTextColor(ink);clock.setGravity(Gravity.CENTER);add(root,clock,4);
+            add(root,text(Ring.activeTitle,34,ink,true),30);add(root,text("Es hora de atender tu aviso",17,muted,false),12);
+            space(root);add(root,control("Detener alarma",true,"stop"),24);add(root,control("Posponer 5 minutos",false,"snooze"),14);add(root,text("Recordatorio sonoro persistente",13,muted,false),24);
+           }
           }
           DOT_EOF
           gradle --no-daemon :app:assembleRelease
@@ -140,6 +208,6 @@ jobs:
           script: adb install app/build/outputs/apk/release/app-release.apk && adb shell am start -W -n es.dot.alarmas/.Main
       - uses: actions/upload-artifact@v4
         with:
-          name: Dot-Alarmas-v0.2-APK
+          name: Dot-Alarmas-v0.3-APK
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
