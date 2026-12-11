@@ -46,7 +46,8 @@ jobs:
           cat > app/build.gradle <<'DOT_EOF'
           plugins { id 'com.android.application' version '8.7.3' }
           android { namespace 'es.dot.alarmas'; compileSdk 35
-           defaultConfig { applicationId 'es.dot.alarmas'; minSdk 28; targetSdk 35; versionCode 1; versionName '0.1' }
+           defaultConfig { applicationId 'es.dot.alarmas'; minSdk 28; targetSdk 35; versionCode 2; versionName '0.2' }
+           buildTypes { release { debuggable false; minifyEnabled false; signingConfig signingConfigs.debug } }
            compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
           }
           DOT_EOF
@@ -118,9 +119,27 @@ jobs:
            @Override public void onDestroy(){if(tone!=null)tone.stop();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
           }
           DOT_EOF
-          gradle --no-daemon :app:assembleDebug
+          gradle --no-daemon :app:assembleRelease
+      - name: Verificar APK firmado
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/34.0.0/zipalign" -c -v 4 "$APK"
+      - name: Habilitar aceleración del emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Probar instalación en Android 15
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: adb install app/build/outputs/apk/release/app-release.apk && adb shell am start -W -n es.dot.alarmas/.Main
       - uses: actions/upload-artifact@v4
         with:
-          name: Dot-Alarmas-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Dot-Alarmas-v0.2-APK
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
